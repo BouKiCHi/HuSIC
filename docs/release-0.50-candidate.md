@@ -1,6 +1,6 @@
 # HuSIC 0.50 候補
 
-この文書は `fix/noise-envelope` の候補版ノートです。正式リリース、タグ付け、配布用バイナリの更新はまだ行っていません。比較基準は `master` の [`94c7f91`](https://github.com/BouKiCHi/HuSIC/commit/94c7f916c0df631e77a129cd632c56117886f764) です。
+この文書は `fix/noise-envelope` の候補版ノートです。正式リリースとタグ付けはまだ行っていません。比較基準は `master` の [`94c7f91`](https://github.com/BouKiCHi/HuSIC/commit/94c7f916c0df631e77a129cd632c56117886f764) です。
 
 ## 変更点
 
@@ -31,6 +31,27 @@ sh ../../songs/make_hes.sh switch_e.mml
 ffmpeg -f libgme -i switch_e.hes -t 1 -c:a pcm_s16le switch_e.wav
 ```
 
+## Windows で試す
+
+候補ブランチの `bin/hmckc.exe`（英語メッセージ版）と `bin/hmckc_j.exe`（日本語メッセージ版）を更新しました。従来と同じ32ビット x86 の Windows コンソール実行ファイルです。`bin/pceas.exe` は変更していません。
+
+動作確認ではブランチ一式を使ってください。新しい `.exe` だけを旧版に上書きしても、旧版の `hescode/main.s` に新コマンドの再生処理が入っていません。Windows のコマンドプロンプトで、リポジトリ直下から次を実行すると、既存のバッチでサンプルの HES と PCE を作れます。
+
+```bat
+cd tests\noise-envelope
+..\..\songs\make_hes.bat switch_e.mml
+..\..\songs\make_pce.bat switch_e.mml
+```
+
+配布用コンパイラは Linux 上の MinGW-w64 GCC 14.2.0 でクロスビルドしました。以下は Debian の `-posix` 付き GCC を使う場合のコマンドです。
+
+```bash
+make -C src/hmckc/src clean EXESFX=.exe
+make -C src/hmckc/src install CC=i686-w64-mingw32-gcc-posix EXESFX=.exe \
+    CFLAGS='-O2 --input-charset=utf-8 --exec-charset=cp932' \
+    LDFLAGS='-s -static-libgcc'
+```
+
 ## 検証結果
 
 - **既存曲**：`test01`～`test05`、`test02_5b`、`fmlfo`、`sample_panenv` の8曲。両版から HES を生成し、同じ FFmpeg/libgme で最大10秒ずつデコードした PCM がバイト単位で一致しました。HES ファイルそのものの一致や、すべての曲・ループの互換性を保証するものではありません。
@@ -39,6 +60,7 @@ ffmpeg -f libgme -i switch_e.hes -t 1 -c:a pcm_s16le switch_e.wav
 
 ## 正式リリース前に残っていること
 
-- [ ] Windows の新しい `hmckc.exe` をビルドし、Windows 上で既存曲と新機能の HES/PCE を生成する。リポジトリ同梱の旧 `.exe` はそのままでは新コマンドに対応しません。
+- [x] Windows 向けのコンパイラ2種を MinGW-w64 でビルドし、Linux 上の [wibo 1.2.0](https://github.com/decompals/wibo/releases/tag/1.2.0) で実行。新機能で HES/PCE を生成し、Windows バイナリで生成した既存8曲の HES も基準の PCM と一致しました。
+- [ ] 実際の Windows で `.bat` を実行し、既存曲と新機能の HES/PCE が生成できることを確認する。
 - [ ] 生成した HES を別のプレーヤーでも確認し、PCE ROM の起動と切り替えをエミュレーターまたは実機で確認する。
 - [ ] 確認後に版番号・変更履歴を更新し、配布物を確定してからタグを付ける。
