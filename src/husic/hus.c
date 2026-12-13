@@ -151,6 +151,28 @@ char noise_env_sw[MAX_CH];
 int noise_envadr[MAX_CH];
 extern int noiseenv_table[];
 extern int noiseenv_lp_table[];
+/* UI shadow of the E/F noise-enable writes. Not part of the HES driver. */
+char ui_noise_active[2];
+
+#pragma fastcall poke_noise(word bx, word acc)
+#asm
+    .ifdef MAKE_PCE
+    .proc _poke_noise.2
+      txa
+      sta  [_bx]
+      and  #$80
+      phy
+      ldy  _reg_ch
+      sta  _ui_noise_active-4,y
+      ply
+      txa
+      rts
+    .endp
+    .else
+_poke_noise.2 = _poke.2
+    .endif
+#endasm
+
 
 
 #asm
@@ -353,6 +375,13 @@ char songno;
 	{
 		noise_sw[i] = 0x00;
 		noise_freq[i] = 0x00;
+#asm
+    .ifdef MAKE_PCE
+#endasm
+        ui_noise_active[i] = 0;
+#asm
+    .endif
+#endasm
 	}
 
 	/* 全体ボリュームは最大 */
@@ -465,7 +494,7 @@ int ch;
             reset_noise_env(ch);
             if (j == 0xff) {
                 noise_sw[ch-4] = 0;
-                poke(SND_NOI, 0);
+                poke_noise(SND_NOI, 0);
             }
         }
 #asm
@@ -650,7 +679,7 @@ SEQ_F2:
 			else
 			{
 				noise_sw[ ch - 4 ] = 0x00;
-				poke( SND_NOI , 0 );
+				poke_noise(SND_NOI, 0 );
 			}
 		}
 
@@ -947,7 +976,7 @@ endpoint:
     if (ch > 3 && noise_sw[ch - 4])
     {
         noise_freq[ch - 4] = sd & 0x1F;
-        poke(SND_NOI, 0x80 | sd & 0x1F);
+        poke_noise(SND_NOI, 0x80 | sd & 0x1F);
 
         set_vol(ch, ch_vol[ch]);
 
@@ -1262,12 +1291,12 @@ int sch;
 
     /* 波形モード */
     if (val == 0xfe) {
-        poke(SND_NOI, 0);
+        poke_noise(SND_NOI, 0);
         return;
     }
 
     /* ノイズ変更 */
-    poke(SND_NOI, 0x80 | ((val-1) & 0x1f));
+    poke_noise(SND_NOI, 0x80 | ((val-1) & 0x1f));
 }
 
 #asm
@@ -1325,7 +1354,7 @@ int sch;
         else
             noise_freq[ sch - 4 ] += val;
 
-        poke(SND_NOI,0x80 | noise_freq[ sch - 4 ] & 0x1f);
+        poke_noise(SND_NOI,0x80 | noise_freq[ sch - 4 ] & 0x1f);
     }
 
     if (val & 0x80)

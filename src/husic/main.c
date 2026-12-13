@@ -153,6 +153,14 @@ __vs_bx    .ds 2
  /* HuSIC's core( main code ) */
 #include "hus.c"
 
+#asm
+    .ifdef MAKE_PCE
+#endasm
+#include "keyboard.c"
+#asm
+    .endif
+#endasm
+
 /* title */
 #include "title.h"
 
@@ -216,12 +224,27 @@ main()
   
   display_title();
   
+#asm
+    .ifdef MAKE_PCE
+#endasm
+  keys_init();
+#asm
+    .endif
+#endasm
+
   drv_init(songno);
   
 	while(1)
 	{
 		vsync();
     
+#asm
+    .ifdef MAKE_PCE
+#endasm
+    keys_tick();
+#asm
+    .else
+#endasm
     /* 現在のポインタ、topbank、nowbank */
     /* put_hex(value, digits, x, y) */
 		put_hex(seq_ptr, 4, 13, 3);
@@ -267,6 +290,9 @@ main()
 			x += 4 + 1;
 			put_hex(xpcm_len[i], 4, x, 14 + i );
 		}
+#asm
+    .endif
+#endasm
 	}
 
 }
