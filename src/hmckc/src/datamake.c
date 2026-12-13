@@ -93,6 +93,8 @@ int effect_wave_tbl[_EFFECT_WAVE_MAX][33];	// Effect Wave (4088) Data
 
 int wtb_tone_tbl[_WTB_TONE_MAX][2+64];		// HuSIC WaveTable Tone
 int multienv_tbl[_TONE_MAX][1024];		// HuSIC MultiEnvelope
+static int noise_env_available;
+int noise_env_tbl[_ENV_MAX][1024];		// HuSIC ノイズエンベロープ
 
 DPCMTBL	dpcm_tbl[_DPCM_MAX];				// DPCM
 DPCMTBL	xpcm_tbl[_DPCM_MAX];				// XPCM(for HuSIC)
@@ -178,6 +180,7 @@ enum {
 	FMLFO_PARAM_IS_WRONG,
 	PORT_IS_WRONG,
 	MULTI_ENV_IS_WRONG,
+	NOISE_ENV_IS_WRONG,
 };
 
 // エラー文字列
@@ -244,6 +247,7 @@ const	char	*ErrorlMessage[] = {
 	"FMLFOパラメータに誤りがあります",						"FMLFO parameter is wrong",
   "ポルタメントに誤りがあります",  "Portamento is wrong",
 	"マルチエンベロープ設定に誤りがあります",						"Multi envelope definition is wrong",
+	"ノイズエンベロープ定義に誤りがあります",						"Noise envelope definition is wrong",
 };
 
 enum {
@@ -587,6 +591,7 @@ void getLineStatus(LINE *lptr, int inc_nest )
 //		{ "@OP",             _SET_VRC7_TONE  },
 //		{ "@N",              _SET_N106_TONE  },
 		{ "@V",              _SET_ENVELOPE   },
+		{ "@N",              _SET_NOISE_ENV   },
 		{ "@",               _SET_TONE       },
 		{ "",                -1              },
 	};
@@ -729,11 +734,15 @@ void getLineStatus(LINE *lptr, int inc_nest )
 			/* HuSIC WTB */
 			  case _SET_WTB_TONE:
 				setEffectSub(lptr, line, &status_end_flag, 0, _WTB_TONE_MAX, WTB_TONE_DEFINITION_IS_WRONG);
-				break;
-				/* マルチエンベロープ */
-				case _SET_MULTIENV:
+			break;
+			/* HuSIC ノイズエンベロープ */
+			  case _SET_NOISE_ENV:
+				setEffectSub(lptr, line, &status_end_flag, 0, _ENV_MAX, NOISE_ENV_IS_WRONG);
+			break;
+			/* マルチエンベロープ */
+			case _SET_MULTIENV:
 				setEffectSub(lptr, line, &status_end_flag, 0, _TONE_MAX, MULTI_ENV_IS_WRONG);
-				break;
+			break;
 
 			/* namco106音源音色 */
 			  case _SET_N106_TONE:
@@ -2230,6 +2239,62 @@ void getWTBTone( LINE *lptr )
 	}
 }
 
+/*--------------------------------------------------------------
+	ノイズエンベロープの取得
+ Input:
+
+ Output:
+	無し
+--------------------------------------------------------------*/
+static void getNoiseEnv(LINE *lptr)
+{
+    int line;
+    for (line = 1; line <= lptr->line; line++) {
+        if (lptr[line].status == _INCLUDE) {
+            getNoiseEnv(lptr[line].inc_ptr);
+        } else if (lptr[line].status == _SET_NOISE_ENV) {
+            int *env = noise_env_tbl[lptr[line].param];
+            char *ptr = lptr[line].str + 1; /* skip '{' */
+            int len = 0, entries = 0, loop_at = -1;
+            for (;;) {
+                int n, width;
+                ptr = skipSpace(ptr);
+                if (*ptr == '}') {
+                    if (entries > 0 && loop_at != len) {
+                        env[++len] = EFTBL_END;
+                        env[0] = len;
+                        break;
+                    }
+                } else if (*ptr == '\0') {
+                    if (line < lptr->line && (lptr[line+1].status & _SAME_LINE)) {
+                        ptr = lptr[++line].str;
+                        continue;
+                    }
+                } else if (len < 1021) { /* leave space for END and checkLoop's implicit loop */
+                    if (*ptr == '|' && loop_at < 0) {
+                        env[++len] = EFTBL_LOOP;
+                        loop_at = len;
+                        ptr++;
+                    } else {
+                        n = Asc2Int(ptr, &width);
+                        if (width == 0 || (n != -2 && (n < 0 || n > 32)))
+                            goto invalid_noise_env;
+                        env[++len] = n;
+                        entries++;
+                        ptr += width;
+                    }
+                    ptr = skipSpace(ptr);
+                    if (*ptr == ',') ptr++;
+                    continue;
+                }
+invalid_noise_env:
+                dispError(NOISE_ENV_IS_WRONG, lptr[line].filename, line);
+                env[0] = 0;
+                break;
+            }
+        }
+    }
+}
 
 /*--------------------------------------------------------------
 	VRC7音色の取得
@@ -4073,6 +4138,8 @@ CMD * analyzeData( int trk, CMD *cmd, LINE *lptr )
 		{ "@v", _ENVELOPE,		(ALLTRACK) },
 
 		// modified for HuSIC
+		{ "@@n", _NOISE_ENV,		(HUNOISE_TRK) },
+
 		{ "@pe", _PAN_ENV,		(ALLTRACK) },
 		{ "@@r", _REL_ORG_TONE,		(ALLTRACK) },
 		{ "@@", _ORG_TONE,		(ALLTRACK) },
@@ -4370,6 +4437,21 @@ CMD * analyzeData( int trk, CMD *cmd, LINE *lptr )
 							}
 						} else {
 							dispError( RELATIVE_VOLUME_WAS_USED_WITHOUT_SPECIFYING_VOLUME, lptr[line].filename, line );
+							cmd->cmd = 0;
+							cmd->line = 0;
+						}
+					} else {
+						dispError( UNUSE_COMMAND_IN_THIS_TRACK, lptr[line].filename, line );
+					}
+					break;
+				  case _NOISE_ENV:	/* HuSIC ノイズエンベロープ指定 */
+					cmd->filename = lptr[line].filename;
+					ptr = setCommandBuf( 1, cmd, mml[i].num, ptr, line, mml[i].enable&(1<<trk) );
+					if( (mml[i].enable&(1<<trk)) != 0 ) {
+						if( cmd->param[0] == 255) {
+						} else if( 0 <= cmd->param[0] && cmd->param[0] < _ENV_MAX && noise_env_tbl[cmd->param[0]][0] != 0) {
+						} else {
+							dispError( ABNORMAL_ENVELOPE_NUMBER, lptr[line].filename, line );
 							cmd->cmd = 0;
 							cmd->line = 0;
 						}
@@ -5981,7 +6063,15 @@ void developeData( FILE *fp, const int trk, CMD *const cmdtop, LINE *lptr )
 				break;
 
 			// HuSIC
-				case _PAN_ENV:
+			  case _NOISE_ENV:
+                /* Disabling an envelope in a song with none defined is a no-op. */
+                if (noise_env_available) {
+                    putAsm(fp, MCK_HUSIC_NOISE_ENV);
+                    putAsm(fp, cmd->param[0] & 0xff);
+                }
+                cmd++;
+                break;
+              case _PAN_ENV:
 					putAsm( fp, MCK_PAN_ENV );
 					putAsm( fp, cmd->param[0]&0xff);
 					cmd++;
@@ -6402,6 +6492,7 @@ int data_make( void )
 
 	int		wtb_tone_max, xpcm_max; // HuSIC
 	int		multienv_max; // HuSIC
+	int		noise_env_max; // HuSIC
 
 	LINE	*line_ptr[MML_MAX];
 	CMD		*cmd_buf;
@@ -6437,6 +6528,7 @@ int data_make( void )
 		getXPCM(     line_ptr[mml_idx] );
 		getFMTone(   line_ptr[mml_idx] );
 		getWTBTone(   line_ptr[mml_idx] );
+		getNoiseEnv(line_ptr[mml_idx] );
 		getVRC7Tone( line_ptr[mml_idx] );
 		getN106Tone( line_ptr[mml_idx] );
 		getHardEffect(line_ptr[mml_idx]);
@@ -6458,6 +6550,8 @@ int data_make( void )
 
 	xpcm_max      = getMaxDPCM( xpcm_tbl );
 	wtb_tone_max = getMaxTone( wtb_tone_tbl, _WTB_TONE_MAX );
+	noise_env_max = checkLoop( noise_env_tbl, _ENV_MAX );
+	noise_env_available = noise_env_max > 0;
 
 
 	xpcm_size = checkXPCMSize( xpcm_tbl );
@@ -6500,6 +6594,14 @@ int data_make( void )
 
 		/* マルチエンベロープ書き込み */
 		writeToneEx( fp, multienv_tbl, "multienv", multienv_max, 1);
+
+		/* ノイズエンベロープ書き込み */
+		if (noise_env_max > 0) {
+            fprintf(fp, "HUSIC_NOISE_ENVELOPES = 1\n");
+            writeTone(fp, noise_env_tbl, "noiseenv", noise_env_max);
+            fprintf(fp, "_noiseenv_table = noiseenv_table\n_noiseenv_lp_table = noiseenv_lp_table\n");
+        }
+
 
 		/* 音色書き込み */
 		writeTone( fp, tone_tbl, "dutyenve", tone_max );

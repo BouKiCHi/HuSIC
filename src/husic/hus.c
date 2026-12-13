@@ -82,6 +82,7 @@ extern int pcewav[];
 #define RI_PE 4 /* PITCH */
 #define RI_LFO 8 /* LFO */
 #define RI_PAN 16 /* PAN */
+#define RI_NOISE 32 /* NOISE */
 
 char	reg_ch;
 
@@ -146,6 +147,11 @@ int song_loop_bank; /* 28*/
 
 /* PCMドライバ */
 #include "xpcmdrv.c"
+char noise_env_sw[MAX_CH];
+int noise_envadr[MAX_CH];
+extern int noiseenv_table[];
+extern int noiseenv_lp_table[];
+
 
 #asm
 ; CBANKを切り替え
@@ -309,6 +315,13 @@ char songno;
 		panpod[i] = 0xff;
 		pitch_sw[i] = 0xff;
 		multienv_sw[i] = 0xff;
+#asm
+    .ifdef HUSIC_NOISE_ENVELOPES
+#endasm
+		noise_env_sw[i] = 0xff;
+#asm
+    .endif
+#endasm
 		ch_lasttone[i] = 0xff;
 
 		loop_cnt[i] = 0x00;
@@ -318,6 +331,13 @@ char songno;
 		pitch_envadr[i] = 0x00;
 		volume_envadr[i] = 0x00;
 		multi_envadr[i] = 0x00;
+#asm
+    .ifdef HUSIC_NOISE_ENVELOPES
+#endasm
+		noise_envadr[i] = 0x00;
+#asm
+    .endif
+#endasm
 
 		seq_pos[i] = *(song_track_table + (i<<1));
 		ch_bank[i] = *(song_bank_table + i);
@@ -434,10 +454,32 @@ int ch;
             break;
 
 
+#asm
+    .ifdef HUSIC_NOISE_ENVELOPES
+#endasm
+    if (sd == 0xe5) {
+        j = *(++seq_ptr);
+        seq_ptr++;
+        if (ch >= 4) {
+            noise_env_sw[ch] = j;
+            reset_noise_env(ch);
+            if (j == 0xff) {
+                noise_sw[ch-4] = 0;
+                poke(SND_NOI, 0);
+            }
+        }
+#asm
+        jmp endpoint
+#endasm
+    }
+#asm
+    .endif
+#endasm
+
 	/* コマンド確認とジャンプ */
 	if (sd >= 0xe6)
 	{
-		/* E8以上であればテーブルからジャンプする */
+		/* E6以上であればテーブルからジャンプする */
 		tmp = seqproc[sd - 0xe6];
 #asm
 ;
@@ -886,6 +928,14 @@ endpoint:
 				reset_lfo(ch); /* LFO */
 			if (!(ch_rst[ch] & RI_PAN))
 				reset_multienv(ch); /* マルチエンベロープ */
+#asm
+    .ifdef HUSIC_NOISE_ENVELOPES
+#endasm
+			if (ch >= 4 && !(ch_rst[ch] & RI_NOISE))
+				reset_noise_env(ch);
+#asm
+    .endif
+#endasm
 		}
 
 		/********/
@@ -1005,6 +1055,25 @@ int ch;
 	}
 }
 
+#asm
+    .ifdef HUSIC_NOISE_ENVELOPES
+#endasm
+/* ノイズエンベロープリセット */
+reset_noise_env(ch)
+int ch;
+{
+    if (noise_env_sw[ch] == 0xff) {
+        noise_envadr[ch] = 0;
+    } else {
+        chg_cbank(ch_topbank);
+        noise_envadr[ch] = *(noiseenv_table + noise_env_sw[ch]);
+        chg_cbank(ch_nowbank);
+    }
+}
+
+#asm
+    .endif
+#endasm
 /* マルチエンベロープリセット */
 reset_multienv(ch)
 int ch;
@@ -1167,6 +1236,43 @@ int sch;
 /********************
  パンエンベロープ
  *********************/
+#asm
+    .ifdef HUSIC_NOISE_ENVELOPES
+#endasm
+/* ノイズエンベロープ */
+drv_noiseenv(sch)
+int sch;
+{
+    char val;
+
+    val = *noise_envadr[sch];
+    noise_envadr[sch]++;
+
+    /* エンベロープ終端 */
+    if (val == 0xff) {
+        noise_envadr[sch] = *(noiseenv_lp_table + noise_env_sw[sch]);
+        val = *noise_envadr[sch];
+        noise_envadr[sch]++;
+    }
+
+    /* 何もしない */
+    if (val == 0x00) {
+        return;
+    }
+
+    /* 波形モード */
+    if (val == 0xfe) {
+        poke(SND_NOI, 0);
+        return;
+    }
+
+    /* ノイズ変更 */
+    poke(SND_NOI, 0x80 | ((val-1) & 0x1f));
+}
+
+#asm
+    .endif
+#endasm
 drv_panenv(sch)
 int sch;
 {
@@ -1415,6 +1521,15 @@ drv_intr()
 					snd_update = 1;
           drv_toneenv(sch);
 				}
+
+#asm
+    .ifdef HUSIC_NOISE_ENVELOPES
+#endasm
+				if (sch >= 4 && noise_envadr[sch])
+					drv_noiseenv(sch);
+#asm
+    .endif
+#endasm
 
         if (pitch_envadr[sch])
 				{
