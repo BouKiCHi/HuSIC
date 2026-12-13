@@ -1,10 +1,34 @@
 # HuSIC
 
-現在の作業ブランチは **0.50 候補（未リリース）** です。変更点、試し方、リリース前の確認事項は [0.50 候補ノート](docs/release-0.50-candidate.md) にまとめています。
+HuSICは、PCエンジン／TurboGrafx-16向けのMMLコンパイラと再生ドライバです。MMLで書いた曲を、HES形式の音楽ファイルや、プレイヤー付きのPCE ROMに変換できます。
 
-- [HuSIC 説明書(HuSICコマンドなど)](docs/husic.txt)  
-- [hmckc 説明書(MMLコンパイラ)](docs/hmckc.txt)
-- [HuSIC技術文章](docs/husic_tech.md)
-- [HuSIC開発環境](docs/develop.md)
-- [変更点](docs/changelog.txt)
-- [ノイズエンベロープ `@N` / `@@n`](docs/noise-envelope.md)
+## 0.50の主な変更
+
+このブランチは **HuSIC 0.50の公開候補** です。正式な配布は [GitHub Releases](https://github.com/BouKiCHi/HuSIC/releases) から行います。
+
+- **ノイズエンベロープ**：E/Fトラックで、1音の途中でも波形とノイズを切り替えられます。`@N` で定義し、`@@n` で呼び出します。
+- **ROMプレイヤー**：6トラックの演奏状態と、選んだトラックの鍵盤を表示します。左右でトラックを選び、SELECTで音量・パン・波形番号などの詳細を表示できます。
+
+## Windowsで最初のROMを作る
+
+このブランチ一式を取得します。MMLからPCE ROMを作るだけなら、同梱の `hmckc.exe` と `pceas.exe` を使うので、HuCを別途ビルドする必要はありません。旧版にEXEだけを上書きせず、`hescode` なども同じ版のものを使ってください。
+
+リポジトリまたはZIPを展開したフォルダの直下から、コマンドプロンプトで次を実行します。
+
+```bat
+cd tests\rom-keyboard
+..\..\songs\make_pce.bat selector.mml
+```
+
+生成された `selector.pce` をPCエンジンエミュレーターで開きます。**RUN** で再生、**左右** で表示トラックを切り替え、**SELECT** で鍵盤と詳細表示を切り替えます。Eトラックを選ぶと、2回目のGの途中でノイズに変わる様子を音と画面で確認できます。
+
+HESを作る場合は、同じフォルダで `..\..\songs\make_hes.bat selector.mml` を実行します。鍵盤と詳細画面が付くのはPCE ROMです。
+
+## ドキュメント
+
+- [ノイズエンベロープの書き方](docs/noise-envelope.md)
+- [ROMプレイヤーの操作と詳細表示](docs/rom-keyboard-prototype.md)
+- [HuSICのMMLコマンド](docs/husic.txt)
+- [hmckc（MMLコンパイラ）の説明](docs/hmckc.txt)
+- [開発環境](docs/develop.md)・[技術資料](docs/husic_tech.md)
+- [0.50候補の検証ノート](docs/release-0.50-candidate.md)・[これまでの変更履歴](docs/changelog.txt)
