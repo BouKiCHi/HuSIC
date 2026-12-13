@@ -27,6 +27,9 @@ char keys_last;
 char keys_track;
 char keys_lamp_bits;
 char keys_was_noise;
+char keys_detail;
+char keys_refresh;
+
 
 keys_set_track(track)
 int track;
@@ -35,6 +38,7 @@ int track;
     keys_track = track;
     put_char('>', 2 + track * 5, KEYS_LAMP_Y);
     put_char('A' + track, 8, KEYS_LABEL_Y);
+    keys_refresh = 0;
 }
 
 keys_cell(index, tile)
@@ -58,6 +62,75 @@ int note, active;
     }
 }
 
+/* The top title and track lamps stay in place when the view changes. */
+keys_page()
+{
+    int i;
+    for (i = KEYS_LABEL_Y; i < 23; i++)
+        put_string("                                  ", 1, i);
+    if (keys_detail) {
+        put_string("TRACK A  /  PARAMETERS", 2, KEYS_LABEL_Y);
+        put_string("MODE", 2, 11);
+        put_string("WAVE #", 20, 11);
+        put_string("VOLUME", 2, 13);
+        put_string("PAN L/R", 16, 13);
+        put_char('/', 27, 13);
+        put_string("DRIVER / HEX", 2, 16);
+        put_string("CMD", 2, 18);
+        put_string("WAIT", 10, 18);
+        put_string("FREQ", 20, 18);
+        put_string("BANK", 2, 20);
+        put_string("SEQ ADDR", 13, 20);
+    } else {
+        put_string("TRACK A  /  NOTE MONITOR", 2, KEYS_LABEL_Y);
+        put_string("C4", 2, 17);
+        put_string("C5", 16, 17);
+        for (i = 0; i < KEYS_SIZE; i++)
+            keys_cell(i, keys_default[i]);
+        keys_last = 255;
+        keys_was_noise = 0;
+    }
+    put_char('A' + keys_track, 8, KEYS_LABEL_Y);
+    keys_refresh = 0;
+}
+
+keys_parameters()
+{
+    int ch, bal, mode;
+    ch = keys_track;
+    mode = 0;
+    if (pcm_check(ch))
+        mode = 2;
+    else if (ch >= 4 && ui_noise_active[ch - 4])
+        mode = 1;
+
+    if (mode == 2) {
+        put_string("PCM  ", 8, 11);
+        put_string("--", 9, 13);
+    } else {
+        if (mode == 1)
+            put_string("NOISE", 8, 11);
+        else
+            put_string("WAVE ", 8, 11);
+        put_number(ch_lastvol[ch] & 31, 2, 9, 13);
+    }
+    if (mode != 0)
+        put_string("---", 27, 11);
+    else if (ch_lasttone[ch] == 255)
+        put_string("DEF", 27, 11);
+    else
+        put_number(ch_lasttone[ch], 3, 27, 11);
+
+    bal = panpod[ch];
+    put_number((bal >> 4) & 15, 2, 24, 13);
+    put_number(bal & 15, 2, 29, 13);
+    put_hex(ch_lastcmd[ch], 2, 6, 18);
+    put_hex(ch_cnt[ch], 2, 15, 18);
+    put_hex(seq_freq[ch], 4, 25, 18);
+    put_hex(ch_bank[ch], 2, 7, 20);
+    put_hex(seq_pos[ch], 4, 23, 20);
+}
+
 keys_init()
 {
     int i;
@@ -74,17 +147,12 @@ keys_init()
         put_char('A' + i, 3 + i * 5, KEYS_LAMP_Y);
         put_raw(KEYS_TILE_BASE + KEYS_LAMP_OFF, 4 + i * 5, KEYS_LAMP_Y);
     }
-    put_string("TRACK A  /  NOTE MONITOR", 2, KEYS_LABEL_Y);
-    put_string("LEFT / RIGHT: TRACK", 2, 20);
     keys_track = 0;
     keys_lamp_bits = 0;
-    keys_was_noise = 0;
+    keys_detail = 0;
+    keys_page();
     keys_set_track(0);
-    put_string("C4", 2, 17);
-    put_string("C5", 16, 17);
-    for (i = 0; i < KEYS_SIZE; i++)
-        keys_cell(i, keys_default[i]);
-    keys_last = 255;
+    put_string("SELECT: VIEW   L/R: TRACK", 2, 23);
 }
 
 keys_tick()
@@ -117,6 +185,20 @@ keys_tick()
         bit <<= 1;
     }
     keys_lamp_bits = lights;
+
+    if (pad & JOY_SLCT) {
+        keys_detail = !keys_detail;
+        keys_page();
+    }
+    if (keys_detail) {
+        if (keys_refresh == 0) {
+            keys_parameters();
+            keys_refresh = 5;  /* 10 Hz; new views and track changes refresh immediately. */
+        } else {
+            keys_refresh--;
+        }
+        return;
+    }
 
     noise = 0;
     if (keys_track >= 4 && ch_lastcmd[keys_track] < 0x90)
