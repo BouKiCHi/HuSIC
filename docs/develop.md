@@ -1,6 +1,6 @@
 # HuSIC開発環境構築
 
-以下は従来の Windows / MSYS2 向け手順です。**0.50 候補で検証済みの手順は Linux のネイティブビルドです。** WSL でも同じコマンドを試せますが、手元の Windows での実行は未確認です。更新した `.exe` のビルド・互換ランタイムでの検証については [0.50 候補ノート](release-0.50-candidate.md#windows-で試す)を参照してください。
+以下は従来の Windows / MSYS2 向け手順です。0.50の同梱 `.exe` はLinux上のMinGW-w64でクロスビルドしています。MMLからPCEを作るだけなら、この開発環境は不要です。[README](../README.md#windowsで最初のromを作る)のWindows向け手順を参照してください。
 
 ## MSYS2をインストール
 

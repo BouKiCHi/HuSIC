@@ -1,4 +1,4 @@
-# ROM版プレイヤーの鍵盤試作
+# ROM版プレイヤーの使い方
 
 PCE ROMの再生画面に、A〜Fの演奏状態と、選んだトラック1本分の鍵盤を表示します。
 音を演奏するための鍵盤ではなく、MMLのノートを表示するモニターです。
@@ -25,7 +25,7 @@ cd tests/rom-keyboard
 sh ../../songs/make_pce.sh selector.mml
 ```
 
-Windowsのコマンドプロンプトでは、同じフォルダで `..\..\songs\make_pce.bat selector.mml` を実行します。Windows実機でのバッチ実行は未確認です。
+Windowsのコマンドプロンプトでは、同じフォルダで `..\..\songs\make_pce.bat selector.mml` を実行します。Windowsのクリーンなチェックアウトで、このバッチからのROM生成を確認しています。
 生成された `selector.pce` をPCエンジンエミュレーターで開きます。
 ボタン表記はエミュレーターの方向キー割り当てに従います。
 
