@@ -1,0 +1,14 @@
+; All six voices active, including frequent note and E/F noise-envelope updates.
+@WT0 = {
+16 19 22 24 27 29 30 31 31 31 30 29 27 24 22 19
+16 13 10 8 5 3 2 1 1 1 2 3 5 8 10 13
+}
+@v0 = { 20 18 17 15 | 13 11 9 7 }
+@N1 = { | -2 26 0 -2 0 0 }
+ABCDEF t180 W0 v17 @v0 o4 l16
+A L c e g e c e g e
+B L e g b g e g b g
+C L g b > d < b g b > d < b
+D L o3 c g c g c g c g
+E N0 @@n1 L c c d c c d c r
+F N0 @@n1 L g g a g g a g r
