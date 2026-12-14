@@ -5,6 +5,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <vector>
+#ifdef HUSIC_PROFILE_PC
+#include <map>
+#endif
 
 struct Irq {
     unsigned vector;
@@ -22,9 +25,19 @@ void husic_profile_psg(unsigned addr, unsigned data) {
     psg.push_back(data & 0xFF);
 }
 
+#ifdef HUSIC_PROFILE_PC
+static std::map<unsigned, uint64_t> frame, worst, total;
+void husic_profile_add(long ticks, unsigned pc) {
+#else
 void husic_profile_add(long ticks) {
+#endif
     if (ticks < 0) std::abort();
-    if (!stack.empty()) stack.back().ticks += ticks;
+    if (!stack.empty()) {
+        stack.back().ticks += ticks;
+#ifdef HUSIC_PROFILE_PC
+        if (stack.back().vector == 8 && ticks) frame[pc] += ticks;
+#endif
+    }
 }
 void husic_profile_enter(unsigned vector) {
     if (stack.size() >= 32) std::abort();
@@ -35,6 +48,18 @@ void husic_profile_exit() {
     const auto irq = stack.back();
     stack.pop_back();
     Stats* stats = irq.vector == 8 ? &vblank : irq.vector == 10 ? &timer : nullptr;
+#ifdef HUSIC_PROFILE_PC
+    if (irq.vector == 8) {
+        uint64_t checked = 0;
+        for (const auto& entry : frame) {
+            total[entry.first] += entry.second;
+            checked += entry.second;
+        }
+        if (checked != irq.ticks) std::abort();
+        if (irq.ticks > vblank.peak) worst = frame;
+        frame.clear();
+    }
+#endif
     if (stats) {
         ++stats->count;
         stats->total += irq.ticks;
@@ -76,4 +101,10 @@ int main(int argc, char* argv[]) {
         std::printf(",%llu,%llu,%llu", (unsigned long long)s.count,
                     (unsigned long long)s.total, (unsigned long long)s.peak);
     std::puts("");
+#ifdef HUSIC_PROFILE_PC
+    for (const auto& entry : total)
+        std::fprintf(stderr, "%x,%llu,%llu\n", entry.first,
+                     (unsigned long long)entry.second,
+                     (unsigned long long)worst[entry.first]);
+#endif
 }

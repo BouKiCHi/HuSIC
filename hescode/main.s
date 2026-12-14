@@ -844,6 +844,25 @@ LL35:
 	  rts
 	.endp
 
+	; Keep the original upload timing when the song has XPCM descriptors.
+	; An empty XPCM table shares the following song table address.
+	.if ((song_addr_table - xpcm_data) | (bank(song_addr_table) - bank(xpcm_data)))
+	.else
+	.proc _write_wt32
+	; HuC pointer argument: X low, A high. The PCM IRQ preserves __ptr and Y.
+	stx	<__ptr
+	sta	<__ptr+1
+	ldy	#0
+.loop:
+	lda	[__ptr],Y
+	sta	$0806
+	iny
+	cpy	#32
+	bne	.loop
+	rts
+	.endp
+	.endif
+
 	.proc _snd_chg
 	__pushw
 	__addmi	-4,__stack
@@ -882,6 +901,7 @@ LL41:
 	__stw	_bx
 	__ldwi	0
 	  call	_poke.2
+	.if ((song_addr_table - xpcm_data) | (bank(song_addr_table) - bank(xpcm_data)))
 	__stwi_s	0,2
 LL42:
 
@@ -907,6 +927,10 @@ LL44:
 	__incw_s	0
 	__lbra	LL43
 LL45:
+	.else
+	__ldw_s	0
+	  call	_write_wt32
+	.endif
 
 	__ldwi	_ch_lastvol
 	__pushw

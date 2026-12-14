@@ -264,6 +264,27 @@ int ch;
 	poke(SND_MIX, 0x80); /* on */
 }
 
+#asm
+	; Keep the original upload timing when the song has XPCM descriptors.
+	; An empty XPCM table shares the following song table address.
+	.if ((song_addr_table - xpcm_data) | (bank(song_addr_table) - bank(xpcm_data)))
+	.else
+	.proc _write_wt32
+	; HuC pointer argument: X low, A high. The PCM IRQ preserves __ptr and Y.
+	stx	<__ptr
+	sta	<__ptr+1
+	ldy	#0
+.loop:
+	lda	[__ptr],Y
+	sta	$0806
+	iny
+	cpy	#32
+	bne	.loop
+	rts
+	.endp
+	.endif
+#endasm
+
 /* 音色切り替え */
 snd_chg(num)
 int num;
@@ -282,11 +303,21 @@ int num;
 	/* オフにしないと正しく書き込めない */
 	poke(SND_MIX, 0x00);
 
+#asm
+	.if ((song_addr_table - xpcm_data) | (bank(song_addr_table) - bank(xpcm_data)))
+#endasm
 	for(i = 0; i < 32; i++)
 	{
 		poke(SND_WAV, *pcmpos);
 		pcmpos++;
 	}
+#asm
+	.else
+#endasm
+	write_wt32(pcmpos);
+#asm
+	.endif
+#endasm
 
 	/* 最後の音量に復帰する */
 	i = ch_lastvol[reg_ch];
