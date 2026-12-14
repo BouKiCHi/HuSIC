@@ -1211,15 +1211,13 @@ _timer:
 	lda   <psg_irqflag	; is IRQ being serviced ?
 	bne   .exit
 
+	lda   <psg_inhibit	; no HuC PSG work: return without entering the driver
+	bne   .exit
+
 	inc   <psg_irqflag	; IRQ being serviced
 	cli			; but allow other interrupts to be processed
-
-	lda   <psg_inhibit	; if sound off, don't bother
-	bne   .exit2
-
 	bsr   psg_driver	; do all sound-related stuff
-
-.exit2:	stz   <psg_irqflag	; allow IRQ processing again
+	stz   <psg_irqflag	; allow IRQ processing again
 .exit:	ply
 	plx
 	pla
