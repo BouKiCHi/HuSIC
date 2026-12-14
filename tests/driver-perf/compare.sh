@@ -47,18 +47,18 @@ report="$tmp/report.csv"
 printf 'test,build,vblank_count,vblank_cycles,vblank_peak,timer_count,timer_cycles,timer_peak,pcm_sha256,psg_writes_sha256\n' >"$report"
 status=0
 for fixture in tests/test01 tests/test02 tests/test02_5b tests/test03 tests/test04 \
-    tests/test05 tests/fmlfo songs/sample_panenv tests/noise-envelope/switch_e six-tracks; do
+    tests/test05 tests/fmlfo songs/sample_panenv tests/noise-envelope/switch_e six-tracks six-tracks-120 six-tracks-240; do
     name=${fixture##*/}
     for tree in base new; do
         (
             cd "$tmp/$tree"
             work="measure/$name"
             mkdir -p "$work"
-            if [[ "$fixture" == six-tracks ]]; then
-                cp "$here/$fixture.mml" "$work/"
-            else
-                cp "$tmp/base/$fixture.mml" "$work/"
-            fi
+            case "$fixture" in
+                six-tracks) cp "$here/six-tracks.mml" "$work/" ;;
+                six-tracks-*) sed "s/t180/t${fixture##*-}/" "$here/six-tracks.mml" >"$work/$name.mml" ;;
+                *) cp "$tmp/base/$fixture.mml" "$work/" ;;
+            esac
             case "$name" in
                 test02) cp "$tmp/base/tests/tone.pd4" "$work/" ;;
                 test02_5b) cp "$tmp/base/tests/tone.pd8" "$work/" ;;

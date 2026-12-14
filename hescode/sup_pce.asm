@@ -1119,9 +1119,16 @@ _timer:
 	lda   <psg_irqflag	; is IRQ being serviced ?
 	bne   .exit
 
-	lda   <psg_inhibit	; no HuC PSG work: return without entering the driver
-	bne   .exit
+	lda   <psg_inhibit
+	beq   .active
+	; LDA zp + BEQ not taken takes the same time as the original INC zp.
+	cli			; allow VBlank at the original point
+	ply
+	plx
+	pla
+	rti
 
+.active:
 	inc   <psg_irqflag	; IRQ being serviced
 	cli			; but allow other interrupts to be processed
 	bsr   psg_driver	; do all sound-related stuff
