@@ -1,6 +1,35 @@
 # HuSIC開発環境構築
 
-以下は従来の Windows / MSYS2 向け手順です。0.50の同梱 `.exe` はLinux上のMinGW-w64でクロスビルドしています。MMLからPCEを作るだけなら、この開発環境は不要です。[README](../README.md#windowsで最初のromを作る)のWindows向け手順を参照してください。
+MMLからHES/PCEを作るだけなら、同梱のEXEを使えるため開発環境は不要です。[README](../README.md#windowsで最初のromを作る) のWindows向け手順を参照してください。
+
+## Windows（MSVC）でhmckcをビルド
+
+0.51の同梱 `hmckc.exe` / `hmckc_j.exe` はVisual StudioのMSVCで32ビット x86 向けにビルドしています。C++によるデスクトップ開発ワークロード（MSVC x86/x64ビルドツール）が必要です。アセンブラやドライバを再ビルドする手順ではありません。
+
+リポジトリ直下から **x86 Native Tools Command Prompt for VS** で次を実行します。
+
+```bat
+cd src\hmckc\src
+cl /nologo /O2 /MT /std:c11 /D_CRT_SECURE_NO_WARNINGS /source-charset:utf-8 /execution-charset:.932 /c datamake.c file.c mckc.c strings.c
+cl /nologo /O2 /MT /std:c11 /DENGLISH /source-charset:.932 /execution-charset:.932 /c /Fo:version_e.obj version.c
+link /nologo /SUBSYSTEM:CONSOLE /OUT:hmckc.exe datamake.obj file.obj mckc.obj strings.obj version_e.obj
+cl /nologo /O2 /MT /std:c11 /source-charset:.932 /execution-charset:.932 /c /Fo:version_j.obj version.c
+link /nologo /SUBSYSTEM:CONSOLE /OUT:hmckc_j.exe datamake.obj file.obj mckc.obj strings.obj version_j.obj
+```
+
+`version.c` はCP932、それ以外のコンパイラのソースはUTF-8としてコンパイルします。`/MT` はCランタイムを静的リンクする指定です。手順を実行した作業フォルダに2つのEXEが生成されます。正常にビルドできたことを確認し、旧版を退避してから `bin` にコピーします。
+
+差分の検証には、変更前のWindows用コンパイラ（0.50など）を用意し、リポジトリ直下で次を実行します（テストにはPython 3が必要です）。
+
+```bat
+python tests\mml-macro\test_macros.py bin\hmckc.exe C:\path\to\old\hmckc.exe
+```
+
+日本語版を確認する場合は両方を `hmckc_j.exe` に置き換えます。
+
+## 従来のMSYS2 / MinGW向け手順
+
+0.50の同梱EXEはLinux上のMinGW-w64でクロスビルドしています。以下は従来のWindows / MSYS2環境での開発手順です。
 
 ## MSYS2をインストール
 

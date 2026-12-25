@@ -2,9 +2,17 @@
 
 HuSICは、PCエンジン／TurboGrafx-16向けのMMLコンパイラと再生ドライバです。MMLで書いた曲を、HES形式の音楽ファイルや、プレイヤー付きのPCE ROMに変換できます。
 
-## 0.50の主な変更
+## 0.51の主な変更
 
-**HuSIC 0.50** の Windows 用ZIPは [GitHub Releases](https://github.com/BouKiCHi/HuSIC/releases) から入手できます。
+Windows用ZIPは [GitHub Releases](https://github.com/BouKiCHi/HuSIC/releases) から入手できます。
+
+- **MMLマクロ**：`$b` などの旧式1文字マクロと、`#DEFINE` / `${名前}` による名前付きマクロに対応。別のプリプロセッサは不要です。
+- **再生処理の高速化**：PCM非再生時のタイマー割り込みを約17%短縮。6音同時の波形転送が集中する試験ではVBlankのピーク負荷を約30%削減しました。XPCMデータを含む曲は従来の波形転送経路を使います。
+- **Windows用コンパイラ**：`hmckc.exe` / `hmckc_j.exe` をMSVCで32ビット x86 向けに更新しました。
+
+高速化によってPSGへの書き込み時刻が変わるため、0.50と録音が完全一致しない場合があります。詳しくは [0.51のリリースノート](docs/release-0.51.md) を参照してください。
+
+0.50で追加した次の機能も引き続き使えます。
 
 - **ノイズエンベロープ**：E/Fトラックで、1音の途中でも波形とノイズを切り替えられます。`@N` で定義し、`@@n` で呼び出します。
 - **ROMプレイヤー**：6トラックの演奏状態と、選んだトラックの鍵盤を表示します。左右でトラックを選び、SELECTで音量・パン・波形番号などの詳細を表示できます。
@@ -24,12 +32,32 @@ cd tests\rom-keyboard
 
 HESを作る場合は、同じフォルダで `..\..\songs\make_hes.bat selector.mml` を実行します。鍵盤と詳細画面が付くのはPCE ROMです。
 
+## MMLマクロの使用例
+
+旧式のMMLでは、1文字マクロをそのまま使えます。
+
+```mml
+$b v15 o3 c
+$s v12 o3 d
+A t120 l8 $b4$s$b$s8 L r1
+```
+
+新しく書くMMLでは、16進数表記との衝突を避けられる名前付きマクロを推奨します。
+
+```mml
+#DEFINE note v15 o3 c
+A t120 l8 ${note}4 ${note}8 r8 L r1
+```
+
+詳しくは [MMLマクロの書き方](docs/mml-macro.md) を参照してください。
+
 ## ドキュメント
 
+- [MMLマクロの書き方](docs/mml-macro.md)
 - [ノイズエンベロープの書き方](docs/noise-envelope.md)
 - [ROMプレイヤーの操作と詳細表示](docs/rom-keyboard-prototype.md)
 - [HuSICのMMLコマンド](docs/husic.txt)
 - [hmckc（MMLコンパイラ）の説明](docs/hmckc.txt)
 - [開発環境](docs/develop.md)・[技術資料](docs/husic_tech.md)
-- [0.50のリリースノート](docs/release-0.50.md)・[これまでの変更履歴](docs/changelog.txt)
+- [0.51のリリースノート](docs/release-0.51.md)・[0.50のリリースノート](docs/release-0.50.md)・[これまでの変更履歴](docs/changelog.txt)
 - [HuSICの使用条件](src/husic/LICENSE.txt)（同内容を [HuSIC説明書](docs/husic.txt) にも記載）

@@ -2,6 +2,10 @@
 hmckc - ppmckc release 9 for HuSIC
 modified by BouKiCHi
 
+2026-12-26 version 15 (HuSIC 0.51)
+ added compile-time MML macros (legacy $x and #DEFINE / ${name}).
+ see mml-macro.md for syntax and hexadecimal ambiguity.
+
 2016-07-09 version 14
  added function to make multi track file.
 

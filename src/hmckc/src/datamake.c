@@ -424,6 +424,7 @@ void deleteRemark( char *ptr )
 int getLineCount( char *ptr )
 {
 	int	line;
+	if (*ptr == '\0') return 0;
 
 	line = 0;
 
@@ -470,6 +471,7 @@ LINE *readMmlFile(char *fname)
 	for( i = 1; i <= line_count; i++ ) {
 		lptr[i].filename = fname;
 		lptr[i].line = i;
+		lptr[i].macro_expanded = NULL;
 	}
 	return lptr;
 }
@@ -551,7 +553,222 @@ on_error:
  Output:
 	無し
 --------------------------------------------------------------*/
-void getLineStatus(LINE *lptr, int inc_nest )
+/* Compile-time MML substitutions. The braced form is unambiguous;
+ * legacy single-letter $x substitutions are opt-in via a $x definition. */
+#define MACRO_MAX 256
+#define MACRO_NAME_MAX 63
+#define MACRO_DEPTH_MAX 32
+#define MACRO_LINE_MAX 16384
+#define MACRO_TRACK_MAX 32760
+
+typedef struct {
+    char name[MACRO_NAME_MAX + 1];
+    const char *body;
+    int legacy;
+} MML_MACRO;
+
+typedef struct {
+    MML_MACRO defs[MACRO_MAX];
+    int count, failed;
+    size_t track_chars[_TRACK_MAX];
+    int expanded_track[_TRACK_MAX];
+} MML_MACROS;
+
+static int macroNameStart(unsigned char c)
+{
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
+}
+
+static int macroNameChar(unsigned char c)
+{
+    return macroNameStart(c) || (c >= '0' && c <= '9');
+}
+
+static int macroSpace(char c)
+{
+    return c == ' ' || c == '\t';
+}
+
+static int macroDirective(const char *p)
+{
+    const char *keyword = "#DEFINE";
+    for (; *keyword; ++keyword, ++p) {
+        if (toupper((unsigned char)*p) != *keyword) return 0;
+    }
+    return !*p || *p == '\n' || macroSpace(*p);
+}
+
+static void macroError(MML_MACROS *macros, LINE *line, const char *reason,
+                       const char *name, size_t len)
+{
+    printf("Error  : %s %6d: MML macro: %s", line->filename, line->line, reason);
+    if (name != NULL) printf(" (%.*s)", (int)len, name);
+    printf("\n");
+    macros->failed = 1;
+    error_flag = 1;
+}
+
+static int macroFind(MML_MACROS *macros, const char *p, size_t len, int legacy)
+{
+    int i;
+    for (i = 0; i < macros->count; ++i) {
+        MML_MACRO *m = &macros->defs[i];
+        if ((!legacy || m->legacy) && strlen(m->name) == len &&
+            memcmp(m->name, p, len) == 0) return i;
+    }
+    return -1;
+}
+
+static void macroDefine(MML_MACROS *macros, LINE *line, char *p, int legacy)
+{
+    char *name, *end;
+    size_t len;
+    int i;
+    p = skipSpaceOld(p);
+    name = p;
+    if (!macroNameStart((unsigned char)*p)) {
+        macroError(macros, line, "expected macro name", NULL, 0);
+        return;
+    }
+    while (macroNameChar((unsigned char)*p)) ++p;
+    len = (size_t)(p - name);
+    if (len > MACRO_NAME_MAX || (legacy && (len != 1 || *name == '_')) ||
+        (!macroSpace(*p) && *p != '=')) {
+        macroError(macros, line, "invalid macro definition", name, len);
+        return;
+    }
+    p = skipSpaceOld(p);
+    if (*p == '=') p = skipSpaceOld(p + 1);
+    /* The compiler already removed block comments; ; and / end a line. */
+    end = p + strcspn(p, ";/");
+    while (end > p && macroSpace(end[-1])) --end;
+    *end = '\0';
+    if (!*p) {
+        macroError(macros, line, "empty macro body", name, len);
+        return;
+    }
+    i = macroFind(macros, name, len, 0);
+    if (i >= 0) {
+        if (macros->defs[i].legacy != legacy ||
+            strcmp(macros->defs[i].body, p) != 0)
+            macroError(macros, line, "conflicting macro definition", name, len);
+        return;
+    }
+    if (macros->count == MACRO_MAX) {
+        macroError(macros, line, "too many definitions", name, len);
+        return;
+    }
+    i = macros->count++;
+    memcpy(macros->defs[i].name, name, len);
+    macros->defs[i].name[len] = '\0';
+    macros->defs[i].body = p;
+    macros->defs[i].legacy = legacy;
+}
+
+/* The caller owns out; recursion and expansion size are bounded. */
+static int macroExpand(MML_MACROS *macros, LINE *line, const char *p,
+                       char *out, size_t *used, int *stack, int depth,
+                       unsigned *calls)
+{
+    while (*p && *p != ';' && *p != '/') {
+        int index = -1;
+        const char *next = p + 1;
+        if (p[0] == '$' && p[1] == '{') {
+            const char *name = p + 2;
+            const char *end = name;
+            while (macroNameChar((unsigned char)*end)) ++end;
+            if (!macroNameStart((unsigned char)*name) || *end != '}' ||
+                end - name > MACRO_NAME_MAX) {
+                macroError(macros, line, "invalid braced reference", NULL, 0);
+                return 0;
+            }
+            index = macroFind(macros, name, (size_t)(end - name), 0);
+            if (index < 0) {
+                macroError(macros, line, "undefined macro", name, (size_t)(end - name));
+                return 0;
+            }
+            next = end + 1;
+        } else if (*p == '$' && macroNameStart((unsigned char)p[1])) {
+            index = macroFind(macros, p + 1, 1, 1);
+            if (index >= 0) next = p + 2;
+        }
+        if (index >= 0) {
+            int i;
+            const char *name = macros->defs[index].name;
+            for (i = 0; i < depth; ++i) {
+                if (stack[i] == index) {
+                    macroError(macros, line, "recursive macro", name, strlen(name));
+                    return 0;
+                }
+            }
+            if (depth == MACRO_DEPTH_MAX || ++*calls > 4096) {
+                macroError(macros, line, "expansion limit exceeded", name, strlen(name));
+                return 0;
+            }
+            stack[depth] = index;
+            if (!macroExpand(macros, line, macros->defs[index].body,
+                             out, used, stack, depth + 1, calls)) return 0;
+            p = next;
+        } else {
+            if (*used == MACRO_LINE_MAX) {
+                macroError(macros, line, "expanded line too long", NULL, 0);
+                return 0;
+            }
+            out[(*used)++] = *p++;
+        }
+    }
+    out[*used] = '\0';
+    return 1;
+}
+
+static void macroTrack(MML_MACROS *macros, LINE *line)
+{
+    const char *p = line->str;
+    size_t len = strcspn(p, ";/");
+    size_t used = 0;
+    int stack[MACRO_DEPTH_MAX], i, expand = 0;
+    unsigned calls = 0;
+    char out[MACRO_LINE_MAX + 1];
+    /* Leave ordinary MML, including hex literals/comments, byte-for-byte intact. */
+    for (i = 0; p[i] && p[i] != ';' && p[i] != '/'; ++i) {
+        if (p[i] == '$' && (p[i+1] == '{' ||
+            macroFind(macros, p+i+1, 1, 1) >= 0)) {
+            expand = 1;
+            break;
+        }
+    }
+    if (expand) {
+        if (!macroExpand(macros, line, p, out, &used, stack, 0, &calls)) return;
+        line->macro_expanded = malloc(used + 1);
+        if (!line->macro_expanded) {
+            macroError(macros, line, "out of memory", NULL, 0);
+            return;
+        }
+        memcpy(line->macro_expanded, out, used + 1);
+        line->str = line->macro_expanded;
+        len = used;
+    }
+    for (i = 0; i < _TRACK_MAX; ++i) {
+        if (line->param & TRACK(i)) {
+            macros->track_chars[i] += len;
+            if (expand) macros->expanded_track[i] = 1;
+            /* The existing compiler has fixed 32768-command buffers. */
+            if (macros->expanded_track[i] && macros->track_chars[i] > MACRO_TRACK_MAX)
+                macroError(macros, line, "expanded track too long", NULL, 0);
+        }
+    }
+}
+
+static void macroFreeLines(LINE *lines)
+{
+    int i;
+    for (i = 1; i <= lines[0].line; ++i) {
+        free(lines[i].macro_expanded);
+        if (lines[i].status == _INCLUDE) macroFreeLines(lines[i].inc_ptr);
+    }
+}
+
+void getLineStatus(LINE *lptr, int inc_nest, MML_MACROS *macros )
 {
 	const HEAD head[] = {
 		{ "#USE_5BITPCM",    _USE_5BITPCM          },
@@ -624,11 +841,17 @@ void getLineStatus(LINE *lptr, int inc_nest )
 			lptr[line].status = 0;
 			lptr[line].str = ptr;
 			ptr = changeNULL( ptr );
+		} else if (macroDirective(ptr) || *ptr == '$') {
+            int legacy = *ptr == '$';
+            lptr[line].status = 0;
+            lptr[line].str = ptr;
+            ptr = changeNULL(ptr);
+            macroDefine(macros, &lptr[line], lptr[line].str + (legacy ? 1 : 7), legacy);
 		} else {
 			/* #/@付きヘッダーの時はヘッダーの文字列を大文字にする */
 			if( *ptr == '#' || *ptr == '@' ) {
 				i = 1;
-				while( (*(ptr+i) != ' ') && (*(ptr+i) != '\t') && (*(ptr+i) != '\n') ) {
+				while( (*(ptr+i) != '\0') && (*(ptr+i) != ' ') && (*(ptr+i) != '\t') && (*(ptr+i) != '\n') ) {
 					*(ptr+i) = (char)toupper( *(ptr+i) );
 					i++;
 				}
@@ -642,7 +865,7 @@ void getLineStatus(LINE *lptr, int inc_nest )
 				lptr[line].str = skipSpaceOld( ptr+strlen(head[i].str) );	/* ヘッダー＋空白を飛ばしたところを先頭に */
 			} else if( strchr( str_track, *ptr ) ) {
 				track_flag = 0;
-				while( strchr( str_track, *ptr ) ) {
+				while( *ptr && strchr( str_track, *ptr ) ) {
 					temp = strchr( str_track, *ptr );
 					if( temp == NULL ) {
 						dispError( INVALID_TRACK_HEADER, lptr[line].filename, line );
@@ -675,6 +898,9 @@ void getLineStatus(LINE *lptr, int inc_nest )
 			ptr = changeNULL( ptr );
 
 			switch( lptr[line].status ) {
+              case _TRACK:
+                macroTrack(macros, &lptr[line]);
+                break;
 			/* Includeコマンドの処理 */
 			  case _INCLUDE:
 				if( inc_nest > 16 ) {				/* ネストは16段まで(再帰で呼ばれると終了しないので) */
@@ -687,7 +913,7 @@ void getLineStatus(LINE *lptr, int inc_nest )
 					if( ltemp != NULL ) {
 						lptr[line].inc_ptr = ltemp;
 						++inc_nest;
-						getLineStatus(lptr[line].inc_ptr, inc_nest);
+						getLineStatus(lptr[line].inc_ptr, inc_nest, macros);
 						--inc_nest;
 					} else {
 						lptr[line].status = 0;					/* ファイル読み込み失敗に付きエラー */
@@ -6510,7 +6736,16 @@ int data_make( void )
 	for (mml_idx = 0; mml_idx < mml_num; mml_idx++) {
 		line_ptr[mml_idx] = readMmlFile(mml_names[mml_idx]);
 		if( line_ptr[mml_idx] == NULL ) return -1;
-		getLineStatus(line_ptr[mml_idx], 0 );
+		{
+            MML_MACROS macros = {0};
+            getLineStatus(line_ptr[mml_idx], 0, &macros);
+            if (macros.failed) {
+                for (i = 0; i <= mml_idx; ++i) macroFreeLines(line_ptr[i]);
+                remove(out_name);
+                remove(ef_name);
+                return -1;
+            }
+        }
 #if 0
 		for( i = 1; i < line_max; i++ ) {
 			printf( "%4d : %04x\n", i, line_ptr[mml_idx][i].status );
@@ -6857,6 +7092,8 @@ int data_make( void )
 		fprintf(fp,"\n\n");
 		fclose( fp );
 	}
+
+	for (i = 0; i < mml_num; ++i) macroFreeLines(line_ptr[i]);
 
 	if( error_flag == 0 ) {
 

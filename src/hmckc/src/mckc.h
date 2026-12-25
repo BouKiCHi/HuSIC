@@ -36,6 +36,7 @@ typedef struct st_line {
 	int		status;			/* 行ステータス(下記define参照)			*/
 	int		param;			/* パラメータ(音色/トラック番号etc.)	*/
 	char	*str;			/* 行文字列								*/
+	char *macro_expanded; /* allocated expansion of track data, if any */
 	struct st_line	*inc_ptr;		/* インクルードファイルのデータポインタ */
 } LINE;
 
