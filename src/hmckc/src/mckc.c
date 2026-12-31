@@ -6,7 +6,7 @@
 
 #include	"mckc.h"
 
-#define HMCKC_VER "Modified for HuSIC Version 15 (HuSIC 0.51)\n"
+#define HMCKC_VER "Modified for HuSIC Version 16 (HuSIC 0.52)\n"
 
 
 extern void splitPath( const char *ptr, char *path, char *name, char *ext );

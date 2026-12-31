@@ -1,0 +1,5 @@
+#TITLE KEYBOARD RANGE
+@WT0 = { 16 19 22 24 27 29 30 31 31 31 30 29 27 24 22 19 16 13 10 8 5 3 2 1 1 1 2 3 5 8 10 13 }
+@N1 = { -2 26 | 0 }
+A t120 v16 W0 l1 L o1 c o2 c+ o3 d o4 f+ o5 g o6 a o7 b o8 c r o2 c
+E t120 v12 W0 l1 L o2 c @@n1 c @@n255 o6 c r o3 g
