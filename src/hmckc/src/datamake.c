@@ -17,6 +17,8 @@ extern char out_name[256];
 extern int	warning_flag;
 extern int	message_flag;
 extern int	include_flag;
+extern int isolated_effects;
+#define ISOLATED_BANK_LIMIT 124
 
 
 extern int	getFileSize( char *ptr );
@@ -6131,15 +6133,41 @@ void developeData( FILE *fp, const int trk, CMD *const cmdtop, LINE *lptr )
 				if (bank_usage[curr_bank] > bank_limit) {
 					CMD nbcmd;
 					nbcmd.param[0] = curr_bank;
-					while (bank_usage[ nbcmd.param[0] ] > bank_limit) {
-						nbcmd.param[0]++;
-					}
+					while (nbcmd.param[0] < 128 && bank_usage[ nbcmd.param[0] ] > bank_limit) {
+                        nbcmd.param[0]++;
+                    }
+                    if (nbcmd.param[0] >= 128 || (isolated_effects && nbcmd.param[0] > ISOLATED_BANK_LIMIT)) {
+                        dispError(BANK_IDX_OUT_OF_RANGE, cmd->filename, cmd->line);
+                        return;
+                    }
+                    if (isolated_effects && nbcmd.param[0] > bank_maximum)
+                        bank_maximum = nbcmd.param[0];
 					nbcmd.filename = cmd->filename;
 					nbcmd.line = cmd->line;
 					doNewBank( fp, trk, &nbcmd );
 				}
 			}
 
+            if (isolated_effects) {
+                int n = cmdtemp.param[0], defined = 1;
+                switch (cmdtemp.cmd) {
+                case _WAVE_CHG: defined = n >= 0 && n < _WTB_TONE_MAX && wtb_tone_tbl[n][0]; break;
+                case _ENVELOPE: defined = (n == 255 && envelope_tbl[127][0]) || (n >= 0 && n < _ENVELOPE_MAX && envelope_tbl[n][0]); break;
+                case _REL_ENV: defined = n == 255 || (n >= 0 && n < _ENVELOPE_MAX && envelope_tbl[n][0]); break;
+                case _ORG_TONE: defined = n >= 0 && n < _TONE_MAX && tone_tbl[n][0]; break;
+                case _REL_ORG_TONE: defined = n == 255 || (n >= 0 && n < _TONE_MAX && tone_tbl[n][0]); break;
+                case _EP_ON: defined = n == -1 || n == 255 || (n >= 0 && n < _PITCH_ENV_MAX && pitch_env_tbl[n][0]); break;
+                case _EN_ON: defined = n == -1 || n == 255 || (n >= 0 && n < _ARPEGGIO_MAX && arpeggio_tbl[n][0]); break;
+                case _LFO_ON: defined = n == -1 || n == 255 || (n >= 0 && n < _PITCH_MOD_MAX && pitch_mod_tbl[n][0]); break;
+                case _PAN_ENV: defined = n == 255 || (n >= 0 && n < _TONE_MAX && multienv_tbl[n][0]); break;
+                default: break;
+                }
+                if (!defined) {
+                    fprintf(stderr, "%s:%d: undefined song-local effect %d\n", cmdtemp.filename, cmdtemp.line, n);
+                    error_flag = 1;
+                    return;
+                }
+            }
 			switch (cmdtemp.cmd) {
 			  case _NOP:
 			  case _TEMPO:
@@ -6731,6 +6759,96 @@ void display_counts_sub(int i, char trk)
  Return:
 	==0:正常 !=0:異常
 --------------------------------------------------------------*/
+
+static int writeDriverDefines(void)
+{
+    FILE *fp;
+    int track_ptr, i;
+	{
+
+		fp = fopen( inc_name, "wt" );
+		if( fp == NULL ) {
+			if( message_flag == 0 ) {
+				printf( "%s : ファイルが作成できませんでした。中止します。\n", inc_name );
+			} else {
+				printf( "%s : Don't create file. Stops.\n", inc_name );
+			}
+			return -1;
+		}
+
+		fprintf( fp, "TOTAL_SONGS\tequ\t$%02x\n", mml_num );
+		fprintf( fp, "SOUND_GENERATOR\tequ\t$%02x\n", sndgen_flag );
+		track_ptr = 0;
+		track_ptr += 4;
+		fprintf( fp, "PTRDPCM\t\tequ\t%2d\n", track_ptr);
+		track_ptr += dpcm_track_num;
+		fprintf( fp, "PTRFDS\t\tequ\t%2d\n", track_ptr);
+		track_ptr += fds_track_num;
+		fprintf( fp, "PTRVRC7\t\tequ\t%2d\n", track_ptr);
+		track_ptr += vrc7_track_num;
+		fprintf( fp, "PTRVRC6\t\tequ\t%2d\n", track_ptr);
+		track_ptr += vrc6_track_num;
+		fprintf( fp, "PTRN106\t\tequ\t%2d\n", track_ptr);
+		track_ptr += n106_track_num;
+		fprintf( fp, "PTRFME7\t\tequ\t%2d\n", track_ptr);
+		track_ptr += fme7_track_num;
+		fprintf( fp, "PTRMMC5\t\tequ\t%2d\n", track_ptr);
+		track_ptr += mmc5_track_num;
+		fprintf( fp, "PTR_TRACK_END\t\tequ\t%2d\n", track_ptr);
+
+		//fprintf( fp, "INITIAL_WAIT_FRM\t\tequ\t%2d\n", 0x26);
+		fprintf( fp, "PITCH_CORRECTION\t\tequ\t%2d\n", pitch_correction);
+		fprintf( fp, "DPCM_RESTSTOP\t\tequ\t%2d\n", dpcm_reststop);
+		fprintf( fp, "DPCM_BANKSWITCH\t\tequ\t%2d\n", dpcm_bankswitch);
+		fprintf( fp, "DPCM_EXTRA_BANK_START\t\tequ\t%2d\n", bank_maximum+1);
+		fprintf( fp, "BANK_MAX_IN_4KB\t\tequ\t(%d + %d)*2+1\n", bank_maximum, dpcm_extra_bank_num);
+
+	    // (!dpcm_bankswitch && (bank_maximum + dpcm_extra_bank_num <= 3))
+		if (!allow_bankswitching) {
+			fprintf( fp, "ALLOW_BANK_SWITCH\t\tequ\t0\n");
+		} else {
+			fprintf( fp, "ALLOW_BANK_SWITCH\t\tequ\t1\n");
+			fprintf( fp, "BANKSWITCH_INIT_MACRO\t.macro\n");
+			switch (bank_maximum) {
+			case 0:
+				fprintf(fp, "\tdb\t0,1,0,0,0,0,0,0\n");
+				break;
+			case 1:
+				fprintf(fp, "\tdb\t0,1,2,3,0,0,0,0\n");
+				break;
+			case 2:
+				fprintf(fp, "\tdb\t0,1,2,3,4,5,0,0\n");
+				break;
+			case 3:
+			default:
+				fprintf(fp, "\tdb\t0,1,2,3,4,5,6,7\n");
+				break;
+			}
+			fprintf(fp, "\t.endm\n");
+		}
+
+		// #USE_5BITPCM
+		if (use_5bitpcm)
+			fprintf( fp, "USE_5BITPCM\t\tequ\t1\n");
+		else
+			fprintf( fp, "USE_5BITPCM\t\tequ\t0\n");
+
+
+		/* 出力ファイルにタイトル/作曲者/打ち込み者の情報をマクロとして書き込み */
+		writeSongInfoMacro(fp);
+        fprintf(fp, "HUSIC_PLAYER_TITLES equ 1\n");
+        fprintf(fp, "PLAYER_TITLES .macro\n");
+        for (i = 0; i < mml_num; ++i)
+            printStrDb(fp, player_titles[i], 32);
+        fprintf(fp, "\t.endm\n");
+
+		fprintf(fp,"\n\n");
+		fclose( fp );
+	}
+
+    return 0;
+}
+
 int data_make( void )
 {
 	FILE	*fp;
@@ -7041,87 +7159,7 @@ int data_make( void )
 	}
 	fclose( fp );
 
-	{
-
-		fp = fopen( inc_name, "wt" );
-		if( fp == NULL ) {
-			if( message_flag == 0 ) {
-				printf( "%s : ファイルが作成できませんでした。中止します。\n", inc_name );
-			} else {
-				printf( "%s : Don't create file. Stops.\n", inc_name );
-			}
-			return -1;
-		}
-
-		fprintf( fp, "TOTAL_SONGS\tequ\t$%02x\n", mml_num );
-		fprintf( fp, "SOUND_GENERATOR\tequ\t$%02x\n", sndgen_flag );
-		track_ptr = 0;
-		track_ptr += 4;
-		fprintf( fp, "PTRDPCM\t\tequ\t%2d\n", track_ptr);
-		track_ptr += dpcm_track_num;
-		fprintf( fp, "PTRFDS\t\tequ\t%2d\n", track_ptr);
-		track_ptr += fds_track_num;
-		fprintf( fp, "PTRVRC7\t\tequ\t%2d\n", track_ptr);
-		track_ptr += vrc7_track_num;
-		fprintf( fp, "PTRVRC6\t\tequ\t%2d\n", track_ptr);
-		track_ptr += vrc6_track_num;
-		fprintf( fp, "PTRN106\t\tequ\t%2d\n", track_ptr);
-		track_ptr += n106_track_num;
-		fprintf( fp, "PTRFME7\t\tequ\t%2d\n", track_ptr);
-		track_ptr += fme7_track_num;
-		fprintf( fp, "PTRMMC5\t\tequ\t%2d\n", track_ptr);
-		track_ptr += mmc5_track_num;
-		fprintf( fp, "PTR_TRACK_END\t\tequ\t%2d\n", track_ptr);
-
-		//fprintf( fp, "INITIAL_WAIT_FRM\t\tequ\t%2d\n", 0x26);
-		fprintf( fp, "PITCH_CORRECTION\t\tequ\t%2d\n", pitch_correction);
-		fprintf( fp, "DPCM_RESTSTOP\t\tequ\t%2d\n", dpcm_reststop);
-		fprintf( fp, "DPCM_BANKSWITCH\t\tequ\t%2d\n", dpcm_bankswitch);
-		fprintf( fp, "DPCM_EXTRA_BANK_START\t\tequ\t%2d\n", bank_maximum+1);
-		fprintf( fp, "BANK_MAX_IN_4KB\t\tequ\t(%d + %d)*2+1\n", bank_maximum, dpcm_extra_bank_num);
-
-	    // (!dpcm_bankswitch && (bank_maximum + dpcm_extra_bank_num <= 3))
-		if (!allow_bankswitching) {
-			fprintf( fp, "ALLOW_BANK_SWITCH\t\tequ\t0\n");
-		} else {
-			fprintf( fp, "ALLOW_BANK_SWITCH\t\tequ\t1\n");
-			fprintf( fp, "BANKSWITCH_INIT_MACRO\t.macro\n");
-			switch (bank_maximum) {
-			case 0:
-				fprintf(fp, "\tdb\t0,1,0,0,0,0,0,0\n");
-				break;
-			case 1:
-				fprintf(fp, "\tdb\t0,1,2,3,0,0,0,0\n");
-				break;
-			case 2:
-				fprintf(fp, "\tdb\t0,1,2,3,4,5,0,0\n");
-				break;
-			case 3:
-			default:
-				fprintf(fp, "\tdb\t0,1,2,3,4,5,6,7\n");
-				break;
-			}
-			fprintf(fp, "\t.endm\n");
-		}
-
-		// #USE_5BITPCM
-		if (use_5bitpcm)
-			fprintf( fp, "USE_5BITPCM\t\tequ\t1\n");
-		else
-			fprintf( fp, "USE_5BITPCM\t\tequ\t0\n");
-
-
-		/* 出力ファイルにタイトル/作曲者/打ち込み者の情報をマクロとして書き込み */
-		writeSongInfoMacro(fp);
-        fprintf(fp, "HUSIC_PLAYER_TITLES equ 1\n");
-        fprintf(fp, "PLAYER_TITLES .macro\n");
-        for (i = 0; i < mml_num; ++i)
-            printStrDb(fp, player_titles[i], 32);
-        fprintf(fp, "\t.endm\n");
-
-		fprintf(fp,"\n\n");
-		fclose( fp );
-	}
+    if (writeDriverDefines() != 0) return -1;
 
 	for (i = 0; i < mml_num; ++i) macroFreeLines(line_ptr[i]);
 
@@ -7150,3 +7188,5 @@ int data_make( void )
 		return -1;
 	}
 }
+
+#include "song_local.h"

@@ -37,6 +37,15 @@ cd tests\rom-keyboard
 
 HESを作る場合は、同じフォルダで `..\..\songs\make_hes.bat selector.mml` を実行します。鍵盤と詳細画面が付くのはPCE ROMです。
 
+複数のMMLを指定すると、PCE・HESともに曲ごとの音色やエンベロープを独立させて1つのファイルにまとめられます。
+
+```bat
+..\..\songs\make_pce.bat one.mml two.mml
+..\..\songs\make_hes.bat one.mml two.mml
+```
+
+定義を共有する場合は `make_pce_share.bat` / `make_hes_share.bat` を使います。詳しくは [曲別の音色・エンベロープ](docs/song-local-effects.md) を参照してください。
+
 ## MMLマクロの使用例
 
 旧式のMMLでは、1文字マクロをそのまま使えます。

@@ -18,10 +18,10 @@ PCE ROMの再生画面に、A〜Fの演奏状態を共通鍵盤とトラック�
 Windowsでは `tests/rom-keyboard` で次を実行すると3曲のテストROMを生成できます。
 
 ```bat
-..\..\songs\make_pce_multi.bat one.mml two.mml three.mml
+..\..\songs\make_pce.bat one.mml two.mml three.mml
 ```
 
-出力は `one.pce` です。波形やエンベロープなどの定義番号は従来と同様に複数曲で共有されます。ROMの曲数は演奏データとバンク容量に依存します。
+出力は `one.pce` です。複数曲の場合は波形やエンベロープなどの定義番号を曲ごとに独立させます。共有する場合は `make_pce_share.bat`（互換用の `make_pce_multi.bat` も同じ）を使います。詳しくは [曲別の音色・エンベロープ](song-local-effects.md) を参照してください。ROMの曲数は演奏データとバンク容量に依存します。
 
 ## 詳細表示
 

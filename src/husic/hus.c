@@ -67,6 +67,8 @@ extern int pcewav[];
 
 /* 周波数テーブル */
 #include "ftable.h"
+extern char song_effect_banks[];
+int song_freq[16];
 
 /* チャンネル数 */
 #define MAX_CH 6
@@ -268,7 +270,7 @@ int ch;
 #asm
 	; Keep the original upload timing when the song has XPCM descriptors.
 	; An empty XPCM table shares the following song table address.
-	.if ((song_addr_table - xpcm_data) | (bank(song_addr_table) - bank(xpcm_data)))
+	.if HUSIC_XPCM_USED
 	.else
 	.proc _write_wt32
 	; HuC pointer argument: X low, A high. The PCM IRQ preserves __ptr and Y.
@@ -305,7 +307,7 @@ int num;
 	poke(SND_MIX, 0x00);
 
 #asm
-	.if ((song_addr_table - xpcm_data) | (bank(song_addr_table) - bank(xpcm_data)))
+	.if HUSIC_XPCM_USED
 #endasm
 	for(i = 0; i < 32; i++)
 	{
@@ -346,6 +348,19 @@ char songno;
 
 	songno = songno % get_songmax();
 
+#asm
+    .ifdef HUSIC_ISOLATED_EFFECTS
+#endasm
+    def_cbank();
+    for (i = 0; i < 16; i++) song_freq[i] = freq[i];
+    chg_cbank(song_effect_banks[songno]);
+    song_track_table = sound_dat[0];
+    song_bank_table = sound_dat[7];
+    song_loop_table = sound_dat[1];
+    song_loop_bank = sound_dat[8];
+#asm
+    .else
+#endasm
 	song_addr_table = sound_dat[15];
 	song_addr_base = *(song_addr_table);
 	song_addr_diff = *(song_addr_table + (songno << 1)) - song_addr_base;
@@ -354,6 +369,9 @@ char songno;
 	song_bank_table = sound_dat[7] + song_addr_diff;
 	song_loop_table = sound_dat[1] + song_addr_diff;
 	song_loop_bank = sound_dat[8] + song_addr_diff;
+#asm
+    .endif
+#endasm
 	
 	ch_topbank = now_cbank();
 	seq_ptr = 0x1234;
@@ -426,6 +444,13 @@ char songno;
     .endif
 #endasm
 	
+#asm
+    .ifdef HUSIC_ISOLATED_EFFECTS
+#endasm
+    def_cbank();
+#asm
+    .endif
+#endasm
 	enable_irq();
 }
 
@@ -472,13 +497,49 @@ char ch, data;
 	char i;
 
 	i = (data + 3) & 0x0F;
+#asm
+    .ifdef HUSIC_ISOLATED_EFFECTS
+#endasm
+    seq_freq[ch] = song_freq[i & 0x0F] >> (data >> 4);
+#asm
+    .else
+#endasm
 	seq_freq[ch] = freq[i & 0x0F] >> (data >> 4);
+#asm
+    .endif
+#endasm
 }
 
 extern int seqproc[];
 
 
 
+
+#asm
+    .ifdef HUSIC_ISOLATED_EFFECTS
+#endasm
+/* Keep the existing do_seq procedure below the 8KB HuC proc limit. */
+play_local_pcm(ch, sd)
+int ch, sd;
+{
+    int tmp;
+    chg_cbank(ch_topbank);
+    if (sd < sound_dat[20]) {
+        tmp = xpcmdata + (sd << 3);
+        if (*(tmp + 2)) {
+            pcm_play_data(ch, *(tmp), *(tmp + 2), *(tmp + 4));
+            chg_cbank(ch_nowbank);
+            set_vol(ch, ch_vol[ch]);
+            return;
+        }
+    }
+    pcm_stop(ch);
+    mixvol(0);
+    chg_cbank(ch_nowbank);
+}
+#asm
+    .endif
+#endasm
 
 /* コマンド読み出し&実行 */
 do_seq(ch)
@@ -978,15 +1039,21 @@ endpoint:
 		/* PCMであるかどうか？ */
     if (pcm_check(ch))
     {
+#asm
+    .ifdef HUSIC_ISOLATED_EFFECTS
+#endasm
+        play_local_pcm(ch, sd);
+#asm
+    .else
+#endasm
         chg_cbank( ch_topbank );
-
         tmp = xpcmdata + ( sd << 3 );
         pcm_play_data(ch, *(tmp), *(tmp + 2), *(tmp + 4));
-
         chg_cbank( ch_nowbank );
-
         set_vol(ch, ch_vol[ch]);
-
+#asm
+    .endif
+#endasm
         return;
     }
 
@@ -1141,7 +1208,17 @@ int ch;
         noise_envadr[ch] = 0;
     } else {
         chg_cbank(ch_topbank);
+#asm
+    .ifdef HUSIC_ISOLATED_EFFECTS
+#endasm
+        noise_envadr[ch] = *(sound_dat[18] + (noise_env_sw[ch] << 1));
+#asm
+    .else
+#endasm
         noise_envadr[ch] = *(noiseenv_table + noise_env_sw[ch]);
+#asm
+    .endif
+#endasm
         chg_cbank(ch_nowbank);
     }
 }
@@ -1325,7 +1402,17 @@ int sch;
 
     /* エンベロープ終端 */
     if (val == 0xff) {
+#asm
+    .ifdef HUSIC_ISOLATED_EFFECTS
+#endasm
+        noise_envadr[sch] = *(sound_dat[19] + (noise_env_sw[sch] << 1));
+#asm
+    .else
+#endasm
         noise_envadr[sch] = *(noiseenv_lp_table + noise_env_sw[sch]);
+#asm
+    .endif
+#endasm
         val = *noise_envadr[sch];
         noise_envadr[sch]++;
     }

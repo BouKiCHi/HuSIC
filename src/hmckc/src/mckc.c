@@ -23,7 +23,9 @@ char	out_name[256];
 int		warning_flag = 1;
 int		include_flag = 0;
 int		mml_num = 0;
+int isolated_effects = 0;
 extern	int data_make( void );
+extern int data_make_isolated(void);
 extern	int		message_flag;			// 表示メッセージの出力設定( 0:Jp 1:En )
 
 /*--------------------------------------------------------------
@@ -45,6 +47,7 @@ void dispHelpMessage( void )
 				"\t-o<str> : 音色/エンベロープファイルのファイル名を<str>にする\n"
 				"\t-w      : Warningメッセージを表示しません\n"
 				"\t-u      : 複数曲登録NSF作成\n"
+            "\t-s      : -u と組み合わせて曲ごとの音色/エンベロープを独立\n"
 	    );
 
 	} else {
@@ -57,6 +60,7 @@ void dispHelpMessage( void )
 				"\t-o<str> : Output tone/envelope file name is <str>\n"
 				"\t-w      : Don't display warning message\n"
 				"\t-u      : Multiple song NSF creation\n"
+            "\t-s      : Separate song-local effects (with -u)\n"
 	    );
 	}
 	exit( 1 );
@@ -124,6 +128,9 @@ int main( int argc , char *argv[] )
 			  case 'W':
 				warning_flag = 0;
 				break;
+            case 'S':
+                isolated_effects = 1;
+                break;
 			  case 'U':
 				multiple_song_nsf = 1;
 				break;
@@ -184,7 +191,11 @@ int main( int argc , char *argv[] )
 	}
 	printf( "%s -> %s\n" ,mml_names[i],  out_name );
 // コンバート
-	i = data_make();
+    if (isolated_effects && !multiple_song_nsf) {
+        fprintf(stderr, "-s requires -u.\n");
+        return EXIT_FAILURE;
+    }
+    i = isolated_effects ? data_make_isolated() : data_make();
 // 終了
 	if (i == 0) {
 		if( message_flag == 0 ) {

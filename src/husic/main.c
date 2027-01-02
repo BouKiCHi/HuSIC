@@ -42,6 +42,11 @@ _xpcmdata
 
 	.bank CONST_BANK
 	.include "effect.h"
+    .ifdef HUSIC_ISOLATED_EFFECTS
+HUSIC_XPCM_USED = HUSIC_ISOLATED_XPCM
+    .else
+HUSIC_XPCM_USED = ((song_addr_table - xpcm_data) | (bank(song_addr_table) - bank(xpcm_data)))
+    .endif
 
 
 ;------------------------------
@@ -116,7 +121,19 @@ _vsync_drv:
 	tma	#page(_drv_intr)
 	pha
 	map	_drv_intr
+    .ifdef HUSIC_ISOLATED_EFFECTS
+    ; MPR2 normally points to the shared UI/constant bank. The music
+    ; interrupt owns it temporarily, including frames with no new notes.
+    tma #2
+    pha
+    lda _ch_topbank
+    tam #2
+    .endif
 	jsr	_drv_intr
+    .ifdef HUSIC_ISOLATED_EFFECTS
+    pla
+    tam #2
+    .endif
 	pla
 	tam	#page(_drv_intr)
 
