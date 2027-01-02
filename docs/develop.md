@@ -4,7 +4,7 @@ MMLからHES/PCEを作るだけなら、同梱のEXEを使えるため開発環�
 
 ## Windows（MSVC）でhmckcをビルド
 
-0.52の同梱 `hmckc.exe` / `hmckc_j.exe` はVisual StudioのMSVCで32ビット x86 向けにビルドしています。C++によるデスクトップ開発ワークロード（MSVC x86/x64ビルドツール）が必要です。アセンブラやドライバを再ビルドする手順ではありません。
+0.53の同梱 `hmckc.exe` / `hmckc_j.exe` はVisual StudioのMSVCで32ビット x86 向けにビルドしています。C++によるデスクトップ開発ワークロード（MSVC x86/x64ビルドツール）が必要です。アセンブラやドライバを再ビルドする手順ではありません。
 
 リポジトリ直下から **x86 Native Tools Command Prompt for VS** で次を実行します。
 

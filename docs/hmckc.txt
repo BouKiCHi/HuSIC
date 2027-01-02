@@ -2,6 +2,10 @@
 hmckc - ppmckc release 9 for HuSIC
 modified by BouKiCHi
 
+2027-01-02 version 17 (HuSIC 0.53)
+ added -s (with -u) for independent song-local effects in multi-song PCE/HES.
+ see song-local-effects.md for usage and limits.
+
 2026-12-31 version 16 (HuSIC 0.52)
  version update for the revised PCE ROM player; MML syntax unchanged.
 

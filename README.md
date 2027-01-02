@@ -2,9 +2,17 @@
 
 HuSICは、PCエンジン／TurboGrafx-16向けのMMLコンパイラと再生ドライバです。MMLで書いた曲を、HES形式の音楽ファイルや、プレイヤー付きのPCE ROMに変換できます。
 
-## 0.52の主な変更
+## 0.53の主な変更
 
 Windows用ZIPは [GitHub Releases](https://github.com/BouKiCHi/HuSIC/releases) から入手できます。
+
+- **曲選択と再生操作**：PCE ROMに曲名一覧を追加。IまたはRUNで再生、RUNで一時停止・再開、Iで先頭から再生、IIで選曲画面に戻ります。
+- **曲ごとの音色定義**：複数のMMLを1つのPCE/HESにまとめるとき、波形・エンベロープ・XPCMなどを曲単位で独立させられます。
+- **ビルドバッチ**：複数曲指定時は独立モードを標準とし、共有モードも利用できます。
+
+詳しくは [0.53のリリースノート](docs/release-0.53.md) を参照してください。
+
+0.52で追加された次の機能も引き続き使えます。
 
 - **ROMプレイヤー**：o0〜o8の全9オクターブを3段の鍵盤で表示し、6トラックの発音を同時に確認できます。各トラックの音名・音量・休符・ノイズ・PCMの状態も表示します。SELECTで詳細画面に切り替え、左右で対象トラックを選べます。
 
@@ -70,8 +78,9 @@ A t120 l8 ${note}4 ${note}8 r8 L r1
 - [MMLマクロの書き方](docs/mml-macro.md)
 - [ノイズエンベロープの書き方](docs/noise-envelope.md)
 - [ROMプレイヤーの操作と詳細表示](docs/rom-keyboard-prototype.md)
+- [曲別の音色・エンベロープ](docs/song-local-effects.md)
 - [HuSICのMMLコマンド](docs/husic.txt)
 - [hmckc（MMLコンパイラ）の説明](docs/hmckc.txt)
 - [開発環境](docs/develop.md)・[技術資料](docs/husic_tech.md)
-- [0.52のリリースノート](docs/release-0.52.md)・[0.51のリリースノート](docs/release-0.51.md)・[0.50のリリースノート](docs/release-0.50.md)・[これまでの変更履歴](docs/changelog.txt)
+- [0.53のリリースノート](docs/release-0.53.md)・[0.52のリリースノート](docs/release-0.52.md)・[0.51のリリースノート](docs/release-0.51.md)・[0.50のリリースノート](docs/release-0.50.md)・[これまでの変更履歴](docs/changelog.txt)
 - [HuSICの使用条件](src/husic/LICENSE.txt)（同内容を [HuSIC説明書](docs/husic.txt) にも記載）

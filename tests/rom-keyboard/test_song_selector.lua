@@ -34,7 +34,7 @@ emu.addEventCallback(function()
    if text(5,3,'SELECT SONG') then found=true;break end
   end
   check(found,'menu')
-  check(text(5,2,'HuSIC 0.52'),'version title')
+  check(text(5,2,'HuSIC 0.53'),'version title')
   emu.log(row(0,6,32)..' | '..row(0,8,32)..' | '..row(0,10,32))
   check(text(7,6,'First Song'),'first title')
   check(text(7,8,'Second Song'),'second title')
