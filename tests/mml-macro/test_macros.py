@@ -24,6 +24,8 @@ def compile_mml(compiler, source, includes=None, multi=None):
                 # Source line comments are not compiled data. Preserve all
                 # noncomment assembler lines and compare their exact contents.
                 raw = (root / name).read_bytes()
+                if name == "define.inc":
+                    raw = re.sub(rb"(?ms)^HUSIC_PLAYER_TITLES equ 1\r?\nPLAYER_TITLES \.macro\r?\n.*?^\s*\.endm\r?\n", b"", raw)
                 outputs[name] = re.sub(rb";[^\r\n]*", b"", raw)
                 outputs[name] = b"\n".join(x.strip() for x in
                     outputs[name].splitlines() if x.strip())

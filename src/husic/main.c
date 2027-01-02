@@ -170,6 +170,14 @@ display_title()
   put_string(PRG_TITLE, 5, 2);  
 }
 
+#asm
+    .ifdef MAKE_PCE
+#endasm
+#include "player.c"
+#asm
+    .endif
+#endasm
+
 select_song()
 {
   char songno;
@@ -220,6 +228,13 @@ main()
 	load_default_font();
 	disp_on();
 
+  #asm
+    .ifdef MAKE_PCE
+  #endasm
+  player_loop();
+  #asm
+    .else
+  #endasm
   songno = select_song();
   
   display_title();
@@ -294,5 +309,9 @@ main()
     .endif
 #endasm
 	}
+
+#asm
+    .endif
+#endasm
 
 }

@@ -108,6 +108,28 @@ int     panvol = 0;					// 現在のパンボリューム
 int     xpcm_size = 0;
 
 char	song_name[1024] = "Song Name\0";
+/* Per-input display titles; legacy TITLE/COMPOSER macros stay unchanged. */
+static char player_titles[MML_MAX][32];
+static int player_title_seen;
+static void capturePlayerTitle(int song)
+{
+    const char *p = song_name;
+    const char *end = NULL;
+    int i = 0;
+    if (!player_title_seen || !*p) {
+        const char *base = mml_names[song];
+        const char *q;
+        for (q = base; *q; ++q)
+            if (*q == '/' || *q == '\\') base = q + 1;
+        p = base;
+        end = strrchr(base, '.');
+    }
+    while (i < 24 && *p && p != end) {
+        unsigned char c = (unsigned char)*p++;
+        player_titles[song][i++] = (c >= 32 && c <= 126) ? c : '?';
+    }
+    player_titles[song][i] = 0;
+}
 char	composer[1024] = "Artist\0";
 char	maker[1024] = "Maker\0";
 char	programer_buf[1024] = "";
@@ -1191,6 +1213,7 @@ void getLineStatus(LINE *lptr, int inc_nest, MML_MACROS *macros )
 			  case _TITLE:
 				temp = skipSpaceOld( lptr[line].str );
 				strncpy( song_name, temp, 1023 );
+                player_title_seen = 1;
 				break;
 			/* 作曲者 */
 			  case _COMPOSER:
@@ -6738,7 +6761,9 @@ int data_make( void )
 		if( line_ptr[mml_idx] == NULL ) return -1;
 		{
             MML_MACROS macros = {0};
+            player_title_seen = 0;
             getLineStatus(line_ptr[mml_idx], 0, &macros);
+            capturePlayerTitle(mml_idx);
             if (macros.failed) {
                 for (i = 0; i <= mml_idx; ++i) macroFreeLines(line_ptr[i]);
                 remove(out_name);
@@ -7088,6 +7113,11 @@ int data_make( void )
 
 		/* 出力ファイルにタイトル/作曲者/打ち込み者の情報をマクロとして書き込み */
 		writeSongInfoMacro(fp);
+        fprintf(fp, "HUSIC_PLAYER_TITLES equ 1\n");
+        fprintf(fp, "PLAYER_TITLES .macro\n");
+        for (i = 0; i < mml_num; ++i)
+            printStrDb(fp, player_titles[i], 32);
+        fprintf(fp, "\t.endm\n");
 
 		fprintf(fp,"\n\n");
 		fclose( fp );

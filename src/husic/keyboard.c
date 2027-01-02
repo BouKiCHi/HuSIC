@@ -205,13 +205,13 @@ keys_init()
     keys_lamp_bits = 0;
     keys_detail = 0;
     keys_page();
-    put_string("SELECT: VIEW   L/R: DETAIL", 2, 23);
+    put_string("SEL:VIEW  RUN:PAUSE  II:MENU", 2, 23);
 }
 
-keys_tick()
+keys_tick_pad(pad)
+int pad;
 {
-    int raw, oct, i, pad, lights, bit, vol;
-    pad = keys_poll();
+    int raw, oct, i, lights, bit, vol;
     if (keys_detail) {
         if (pad & JOY_LEFT) {
             if (keys_track == 0) keys_set_track(MAX_CH - 1);
@@ -273,4 +273,10 @@ keys_tick()
             keys_masks[oct] = keys_next[oct];
         }
     }
+}
+
+/* Keep the existing host test entry point. */
+keys_tick()
+{
+    keys_tick_pad(keys_poll());
 }

@@ -1,0 +1,4 @@
+#TITLE PCM TEST
+@XPCM0 = { "../tone.pd4", 0 }
+A t75 MV$99 v15 o3 L c1
+F t75 v31 M1 L r#90 l1 n0 r#30

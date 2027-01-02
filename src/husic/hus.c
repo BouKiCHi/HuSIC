@@ -153,6 +153,7 @@ extern int noiseenv_table[];
 extern int noiseenv_lp_table[];
 /* UI shadow of the E/F noise-enable writes. Not part of the HES driver. */
 char ui_noise_active[2];
+char player_master_volume;
 
 #pragma fastcall poke_noise(word bx, word acc)
 #asm
@@ -417,6 +418,13 @@ char songno;
 
 	/* 全体ボリュームは最大 */
 	poke(SND_VOL, 0xFF);
+#asm
+    .ifdef MAKE_PCE
+#endasm
+    player_master_volume = 0xff;
+#asm
+    .endif
+#endasm
 	
 	enable_irq();
 }
@@ -829,6 +837,13 @@ SEQ_E8:
 /* $E8: マスターボリューム 引数:*/
  j = *(++seq_ptr);
  poke(SND_VOL, j);
+#asm
+    .ifdef MAKE_PCE
+#endasm
+ player_master_volume = j;
+#asm
+    .endif
+#endasm
  seq_ptr++;
 
 #asm

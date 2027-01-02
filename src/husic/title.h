@@ -1,1 +1,1 @@
-#define PRG_TITLE "HuSIC 202612"
+#define PRG_TITLE "HuSIC 0.52"
